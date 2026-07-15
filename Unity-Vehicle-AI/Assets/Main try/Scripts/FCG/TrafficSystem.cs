@@ -174,9 +174,8 @@ namespace FCG
 
         }
 
-        public void LoadCars(int right_Hand)
+public void LoadCars(int right_Hand)
         {
-
             if (maxVehiclesWithPlayer == 0)
             {
                 Debug.LogError("You need to set the maximum number of vehicles in the Traffic System");
@@ -184,29 +183,20 @@ namespace FCG
             }
 
             FCGWaypointsContainer[] ts = FindObjectsOfType<FCGWaypointsContainer>();
-
             int n = ts.Length;
             for (int i = 0; i < n; i++)
                 if (ts[i].transform.childCount == 0)
-                    DestroyImmediate(ts[i].gameObject);  // Destroy Empty 
+                    DestroyImmediate(ts[i].gameObject);
+            // Destroy Empty 
 
             UpdateAllWayPoints();
-
-            /*
-            if (!player)
-                if(GameObject.FindGameObjectWithTag("MainCamera"))
-                    player = GameObject.FindGameObjectWithTag("MainCamera").transform;
-            */
 
             if (!player)
             {
                 Debug.LogWarning("You have not set the player in the Traffic System on Inspector. This drastically decreases performance in big cities");
             }
 
-
-            //DestroyImmediate(GameObject.Find("CarContainer"));
             GameObject CarContainer = GameObject.Find("CarContainer");
-
             if (!CarContainer)
             {
                 CarContainer = new GameObject("CarContainer");
@@ -217,50 +207,47 @@ namespace FCG
                 nVehicles = CarContainer.transform.childCount;
             }
 
-
             trafficLightHand = right_Hand;
 
             DeffineDirection(right_Hand);
 
             wpDataSpawn = new List<WpDataSpawn>();
-
             ts = FindObjectsOfType<FCGWaypointsContainer>();
             n = ts.Length;
 
             for (int i = 0; i < n; i++)
             {
-
                 if (!ts[i].bloked && ts[i].waypoints.Count > 1)
                 {
                     for (int nSide = 0; nSide <= 1; nSide++)
                     {
-
                         if ((!ts[i].oneway || ts[i].doubleLine) || (nSide == 1 && trafficLightHand == 0) || (nSide == 0 && trafficLightHand != 0))
                         {
+                            // NEW ACCUMULATOR LOGIC: Decouples car spawning from procedural node density
+                            float accumulatedDistance = 0f;
+                            
+                            // Adjust this value to control traffic density (higher number = fewer cars)
+                            float safeCarSpacing = 30f; 
+
                             for (int node = 0; node < ts[i].waypoints.Count - 1; node++)
                             {
-
                                 float dist = Vector3.Distance(ts[i].Node(nSide, node), ts[i].Node(nSide, node + 1));
+                                accumulatedDistance += dist;
 
-                                if (dist > 20)
-                                    PlaceSpawnPoint(ts[i], nSide, node, dist / 2);
-
-
+                                // Once we have traveled enough distance across multiple small nodes, drop a spawn point
+                                if (accumulatedDistance >= safeCarSpacing)
+                                {
+                                    PlaceSpawnPoint(ts[i], nSide, node, dist / 2f);
+                                    accumulatedDistance = 0f; // Reset the counter to space out the next car
+                                }
                             }
-
                         }
-
                     }
-
                 }
-
             }
-
-
 
             if (!Application.isPlaying)
                 firstTime = true;
-
 
             if (player && Application.isPlaying)
             {
@@ -268,7 +255,6 @@ namespace FCG
             }
             else
                 LoadCars2();
-
         }
 
         private void PlaceSpawnPoint(FCGWaypointsContainer f, int side, int node, float locate)

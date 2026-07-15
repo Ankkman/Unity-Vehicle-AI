@@ -72,7 +72,7 @@ namespace FCG
         private float iRC = 0;
         private float brake2 = 0;
 
-        [HideInInspector]
+        //[HideInInspector]
         public Transform atualWay;
 
         [HideInInspector]
@@ -254,7 +254,7 @@ namespace FCG
                 mRayC2 = new GameObject("RayC2").transform;
                 mRayC2.SetParent(transform);
             }
-            else if (!mRayC1)
+            else if (!mRayC2)
                 mRayC2 = transform.Find("RayC2");
 
             mRayC2.localRotation = Quaternion.identity;
@@ -339,11 +339,10 @@ namespace FCG
 
         void Start()
         {
-
             timeStoped = Time.time;
-
             float p = wheelsTransforms.frontRight.localPosition.z + 0.6f;
 
+            // RayC1 Setup
             if (!transform.Find("RayC1"))
             {
                 mRayC1 = new GameObject("RayC1").transform;
@@ -351,10 +350,12 @@ namespace FCG
                 mRayC1.localRotation = Quaternion.identity;
                 mRayC1.localPosition = new Vector3(-0.6f, 0.5f, p);
             }
-            else if (!mRayC1)
+            else
+            {
                 mRayC1 = transform.Find("RayC1");
+            }
 
-
+            // RayC2 Setup (The Typo Fix)
             if (!transform.Find("RayC2"))
             {
                 mRayC2 = new GameObject("RayC2").transform;
@@ -362,25 +363,21 @@ namespace FCG
                 mRayC2.localRotation = Quaternion.identity;
                 mRayC2.localPosition = new Vector3(0.6f, 0.5f, p);
             }
-            else if (!mRayC1)
+            else
+            {
                 mRayC2 = transform.Find("RayC2");
-
+            }
 
             myReference = new GameObject("myReference").transform;
             myReference.SetParent(transform);
             myReference.localPosition = new Vector3(0, 0, wheelsTransforms.frontRight.localPosition.z * 0.6f);
             myReference.localRotation = Quaternion.identity;
-
-
             
             if(player && !FindObjectOfType<TrafficSystem>())
                 Debug.LogError("The Traffic System.prefab not found in the Hierarchy");
 
-
             if (atualWay)
                 Init();
-
-
         }
 
         public void Init()
@@ -821,66 +818,55 @@ namespace FCG
         }
 
 
-        float FixedRaycasts()
+float FixedRaycasts()
         {
-
             RaycastHit hit;
-            float wdist = 6;
+            
+            // UPGRADE 1: Increased vision from 6m to 15m for better reaction time
+            float wdist = 15f; 
             float wdist2 = (speed < 3) ? (wdist / 1.5f) : wdist;
-
-            float rStop;
+            float rStop = 0;
 
             mRayC1.localRotation = Quaternion.Euler(0, steer, 0);
             mRayC2.localRotation = mRayC1.localRotation;
 
-            Debug.DrawRay((mRayC1.position + mRayC2.position) * 0.5f, mRayC1.forward * wdist2, Color.yellow);
+            Vector3 centerRay = (mRayC1.position + mRayC2.position) * 0.5f;
+
+            // Debug rays in Editor (Yellow = scanning, Red = hitting target)
+            Debug.DrawRay(centerRay, mRayC1.forward * wdist2, Color.yellow);
             Debug.DrawRay(mRayC1.position, mRayC1.forward * wdist2, Color.yellow);
             Debug.DrawRay(mRayC2.position, mRayC2.forward * wdist2, Color.yellow);
 
-            if (Physics.Raycast((mRayC1.position + mRayC2.position) * 0.5f, mRayC1.forward, out hit, wdist2))
-            {
-                Debug.DrawRay((mRayC1.position + mRayC2.position) * 0.5f, mRayC1.forward * wdist2, Color.red);
-                rStop = hit.distance;
-            }
-            else if (Physics.Raycast(mRayC1.position, mRayC1.forward, out hit, wdist2))
-            {
-                Debug.DrawRay(mRayC1.position, mRayC1.forward * wdist2, Color.red);
-                rStop = hit.distance;
-            }
-            else if (Physics.Raycast(mRayC2.position, mRayC2.forward, out hit, wdist2))
-            {
-                Debug.DrawRay(mRayC2.position, mRayC2.forward * wdist2, Color.red);
-                rStop = hit.distance;
-            }
-            else
-                rStop = 0;
+            if (Physics.Raycast(centerRay, mRayC1.forward, out hit, wdist2)) rStop = hit.distance;
+            else if (Physics.Raycast(mRayC1.position, mRayC1.forward, out hit, wdist2)) rStop = hit.distance;
+            else if (Physics.Raycast(mRayC2.position, mRayC2.forward, out hit, wdist2)) rStop = hit.distance;
 
             behind = (rStop == 0) ? null : hit.transform;
 
-            if (rStop > 0 && speed < 2)
+            if (rStop > 0)
             {
+                Debug.DrawRay(centerRay, mRayC1.forward * rStop, Color.red);
 
-                if (status == StatusCar.stoppedAtTrafficLights || status == StatusCar.waitingForAnotherVehicleToPass || status == StatusCar.Undefined)
-                { }
-                else if (hit.transform.name == "Stop")
-                    status = StatusCar.stoppedAtTrafficLights;
-                else if (hit.transform.GetComponent<TrafficCar>())
+                // UPGRADE 2: Robust detection grabs the main car script even if the ray hits a child mesh
+                TrafficCar frontCar = hit.transform.GetComponentInParent<TrafficCar>();
+
+                if (hit.transform.name.Contains("Stop"))
                 {
-                    StatusCar st = hit.transform.GetComponent<TrafficCar>().status;
-                    status = (st == StatusCar.stoppedAtTrafficLights || st == StatusCar.waitingForAnotherVehicleToPass) ? st : StatusCar.Undefined;
+                    status = StatusCar.stoppedAtTrafficLights;
                 }
-
+                else if (frontCar != null)
+                {
+                    StatusCar st = frontCar.status;
+                    status = (st == StatusCar.stoppedAtTrafficLights || st == StatusCar.waitingForAnotherVehicleToPass) ? st : StatusCar.waitingForAnotherVehicleToPass;
+                }
             }
 
             if (rStop == 0)
                 return 0;
             else
-                return (rStop < 1 || speed < 0.5f) ? 20000 : (speed * 6) * ((wdist / rStop) * 6);
-
-
-
+                // UPGRADE 3: Stronger brake multiplier prevents sliding on impact
+                return (rStop < 2f || speed < 0.5f) ? 30000 : (speed * 8) * ((wdist / rStop) * 8);
         }
-
 
         void DefineNewPath()
         {

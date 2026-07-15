@@ -40,6 +40,8 @@ public class MaxiRoadIntersectionConnector : MonoBehaviour
 
         TrafficSystem ts = FindObjectOfType<TrafficSystem>();
         if (ts) ts.UpdateAllWayPoints();
+
+        ForceCustomHandshake();
         
         Debug.Log("LHT Intersection Grid Generated Successfully!");
     }
@@ -200,4 +202,72 @@ public class MaxiRoadIntersectionConnector : MonoBehaviour
         
         pathContainer.GetWaypoints();
     }
+
+
+    private void ForceCustomHandshake()
+    {
+        FCGWaypointsContainer[] allLanes = FindObjectsOfType<FCGWaypointsContainer>();
+        List<FCGWaypointsContainer> interPaths = new List<FCGWaypointsContainer>();
+        List<FCGWaypointsContainer> straightPaths = new List<FCGWaypointsContainer>();
+
+        // 1. Separate our custom intersection curves from the straight roads
+        foreach (var lane in allLanes)
+        {
+            if (lane.waypoints == null || lane.waypoints.Count == 0) continue;
+            if (lane.name.Contains("Connection_Path")) interPaths.Add(lane);
+            else straightPaths.Add(lane);
+        }
+
+        // 2. Link Straight Roads INTO the Intersections
+        foreach (var straight in straightPaths)
+        {
+            Transform endNode = straight.waypoints[straight.waypoints.Count - 1];
+            List<FCGWaypointsContainer> nextWays = new List<FCGWaypointsContainer>();
+            List<int> nextSides = new List<int>();
+
+            foreach (var interPath in interPaths)
+            {
+                // If the start of a curve touches the end of this straight road
+                if (Vector3.Distance(endNode.position, interPath.waypoints[0].position) < 1f)
+                {
+                    nextWays.Add(interPath);
+                    nextSides.Add(0); // 0 means standard forward entry
+                }
+            }
+
+            if (nextWays.Count > 0)
+            {
+                // Forcefully overwrite FCG's broken arrays
+                straight.nextWay0 = nextWays.ToArray();
+                straight.nextWaySide0 = nextSides.ToArray();
+                straight.bloked = false; // Tell the car this lane is safe
+            }
+        }
+
+        // 3. Link Intersections OUT to the Straight Roads
+        foreach (var interPath in interPaths)
+        {
+            Transform endNode = interPath.waypoints[interPath.waypoints.Count - 1];
+            List<FCGWaypointsContainer> nextWays = new List<FCGWaypointsContainer>();
+            List<int> nextSides = new List<int>();
+
+            foreach (var straight in straightPaths)
+            {
+                // If the start of the straight road touches the end of this curve
+                if (Vector3.Distance(endNode.position, straight.waypoints[0].position) < 1f)
+                {
+                    nextWays.Add(straight);
+                    nextSides.Add(0);
+                }
+            }
+
+            if (nextWays.Count > 0)
+            {
+                interPath.nextWay0 = nextWays.ToArray();
+                interPath.nextWaySide0 = nextSides.ToArray();
+                interPath.bloked = false;
+            }
+        }
+    }
+
 }
