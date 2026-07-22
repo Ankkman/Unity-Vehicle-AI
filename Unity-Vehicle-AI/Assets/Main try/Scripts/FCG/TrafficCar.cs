@@ -378,6 +378,9 @@ namespace FCG
 
             if (atualWay)
                 Init();
+
+            speed = 0f;
+            GetComponent<Rigidbody>().linearVelocity = Vector3.zero;
         }
 
         public void Init()
@@ -743,6 +746,14 @@ namespace FCG
 
                     int t = TestWay();
 
+                    // NEW FAILSAFE: If the car hit a dead end, cleanly delete it to stop the red errors
+                    if (t == -1)
+                    {
+                        if (tSystem != null) tSystem.nVehicles--;
+                        Destroy(gameObject);
+                        return; // Stop running the script immediately
+                    }
+
                     //True if the chosen path was the only option
                     bool verify = (sideAtual == 0) ? atualWayScript.nextWay0.Length == 1 : atualWayScript.nextWay1.Length == 1;
 
@@ -807,7 +818,8 @@ namespace FCG
             }
 
 
-
+            nodeSteerCarefully = false; 
+            nodeSteerCarefully2 = false;
         }
 
 
@@ -818,54 +830,81 @@ namespace FCG
         }
 
 
-float FixedRaycasts()
+        float FixedRaycasts()
         {
             RaycastHit hit;
-            
-            // UPGRADE 1: Increased vision from 6m to 15m for better reaction time
-            float wdist = 15f; 
-            float wdist2 = (speed < 3) ? (wdist / 1.5f) : wdist;
-            float rStop = 0;
+            float wdist = 20f; 
+            float wdist2 = (speed < 5) ? (wdist / 2f) : wdist;
 
-            mRayC1.localRotation = Quaternion.Euler(0, steer, 0);
-            mRayC2.localRotation = mRayC1.localRotation;
+            Vector3 flatForward = transform.forward;
+            flatForward.y = 0; flatForward.Normalize();
+            flatForward = Quaternion.Euler(0, steer, 0) * flatForward;
+
+            Vector3 leftWhisker = Quaternion.Euler(0, -15, 0) * flatForward;
+            Vector3 rightWhisker = Quaternion.Euler(0, 15, 0) * flatForward;
+            float whiskerDist = 4.5f; 
 
             Vector3 centerRay = (mRayC1.position + mRayC2.position) * 0.5f;
 
-            // Debug rays in Editor (Yellow = scanning, Red = hitting target)
-            Debug.DrawRay(centerRay, mRayC1.forward * wdist2, Color.yellow);
-            Debug.DrawRay(mRayC1.position, mRayC1.forward * wdist2, Color.yellow);
-            Debug.DrawRay(mRayC2.position, mRayC2.forward * wdist2, Color.yellow);
+            Debug.DrawRay(centerRay, flatForward * wdist2, Color.yellow);
+            Debug.DrawRay(centerRay, leftWhisker * whiskerDist, Color.magenta);
+            Debug.DrawRay(centerRay, rightWhisker * whiskerDist, Color.magenta);
+            
+            float minDistance = float.MaxValue;
+            Transform closestHit = null;
 
-            if (Physics.Raycast(centerRay, mRayC1.forward, out hit, wdist2)) rStop = hit.distance;
-            else if (Physics.Raycast(mRayC1.position, mRayC1.forward, out hit, wdist2)) rStop = hit.distance;
-            else if (Physics.Raycast(mRayC2.position, mRayC2.forward, out hit, wdist2)) rStop = hit.distance;
+            // 1. CENTER LASER: Detects Cars AND Stop Lines
+            if (Physics.Raycast(centerRay, flatForward, out hit, wdist2)) 
+            { minDistance = hit.distance; closestHit = hit.transform; } 
 
-            behind = (rStop == 0) ? null : hit.transform;
+            // 2. SIDE LASERS: Detect CARS ONLY. (Filters out "Stop")
+            if (Physics.Raycast(mRayC1.position, flatForward, out hit, wdist2)) 
+            { if (hit.distance < minDistance && !hit.transform.name.Contains("Stop")) { minDistance = hit.distance; closestHit = hit.transform; } }
+            if (Physics.Raycast(mRayC2.position, flatForward, out hit, wdist2)) 
+            { if (hit.distance < minDistance && !hit.transform.name.Contains("Stop")) { minDistance = hit.distance; closestHit = hit.transform; } }
 
-            if (rStop > 0)
+            // 3. WHISKERS: Detect CARS ONLY. (Filters out "Stop")
+            if (Physics.Raycast(centerRay, leftWhisker, out hit, whiskerDist)) 
+            { if (hit.distance < minDistance && !hit.transform.name.Contains("Stop")) { minDistance = hit.distance; closestHit = hit.transform; } }
+            if (Physics.Raycast(centerRay, rightWhisker, out hit, whiskerDist)) 
+            { if (hit.distance < minDistance && !hit.transform.name.Contains("Stop")) { minDistance = hit.distance; closestHit = hit.transform; } }
+
+            if (closestHit != null)
             {
-                Debug.DrawRay(centerRay, mRayC1.forward * rStop, Color.red);
+                float rStop = minDistance;
+                behind = closestHit;
+                TrafficCar frontCar = closestHit.GetComponentInParent<TrafficCar>();
 
-                // UPGRADE 2: Robust detection grabs the main car script even if the ray hits a child mesh
-                TrafficCar frontCar = hit.transform.GetComponentInParent<TrafficCar>();
-
-                if (hit.transform.name.Contains("Stop"))
+                if (closestHit.name.Contains("Stop"))
                 {
+                    // If the Stop line is further than 12m away, ignore it entirely. 
+                    // This prevents sweeping cross-traffic lights while turning.
+                    if (rStop > 12f) 
+                    {
+                        behind = null;
+                        return 0;
+                    }
                     status = StatusCar.stoppedAtTrafficLights;
                 }
                 else if (frontCar != null)
                 {
+                    float facingDirection = Vector3.Dot(flatForward, frontCar.transform.forward);
+                    if (facingDirection < -0.8f) 
+                    {
+                        behind = null;
+                        return 0; 
+                    }
+
                     StatusCar st = frontCar.status;
                     status = (st == StatusCar.stoppedAtTrafficLights || st == StatusCar.waitingForAnotherVehicleToPass) ? st : StatusCar.waitingForAnotherVehicleToPass;
                 }
+
+                if (rStop < 4f || speed < 1f) return 100000f;
+                return (speed * 50f) * (wdist / rStop);
             }
 
-            if (rStop == 0)
-                return 0;
-            else
-                // UPGRADE 3: Stronger brake multiplier prevents sliding on impact
-                return (rStop < 2f || speed < 0.5f) ? 30000 : (speed * 8) * ((wdist / rStop) * 8);
+            behind = null;
+            return 0;
         }
 
         void DefineNewPath()
@@ -895,6 +934,9 @@ float FixedRaycasts()
                 total = atualWayScript.nextWay0.Length;
             else
                 total = atualWayScript.nextWay1.Length;
+
+            // NEW FAILSAFE: If the array is empty, return -1 instead of crashing
+            if (total == 0) return -1;
 
             int t = Random.Range(0, total); // Sort one of the available paths
 

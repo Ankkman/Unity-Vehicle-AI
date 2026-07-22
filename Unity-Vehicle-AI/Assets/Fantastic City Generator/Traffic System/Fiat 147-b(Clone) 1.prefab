@@ -657,7 +657,7 @@ MonoBehaviour:
     springs: 25000
     dampers: 1500
     carPower: 120
-    brakePower: 8
+    brakePower: 10
     limitSpeed: 30
     maxSteerAngle: 40
     curveAdjustment: 0

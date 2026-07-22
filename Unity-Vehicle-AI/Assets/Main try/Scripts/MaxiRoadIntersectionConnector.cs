@@ -99,15 +99,17 @@ public class MaxiRoadIntersectionConnector : MonoBehaviour
             }
         }
 
-        // 2. LHT INNER/OUTER SORTING (Using Vector Geometry)
+        // 2. LHT INNER/OUTER SORTING (Using Physical Distance)
         var inGroups = incomingLanes.GroupBy(l => l.Anchor);
         List<LaneNode> sortedIn = new List<LaneNode>();
         foreach(var group in inGroups) 
         {
-            var sorted = group.OrderBy(l => Vector3.Dot(l.Node.position, Vector3.Cross(l.Forward, Vector3.up))).ToList();
+            // The lane closer to the Anchor (center) is ALWAYS the Inner lane
+            var sorted = group.OrderBy(l => Vector3.Distance(l.Node.position, l.Anchor.transform.position)).ToList();
             if(sorted.Count >= 2) 
             {
-                sorted[0].IsInner = false; sorted[1].IsInner = true;
+                sorted[0].IsInner = true;  // Closer = Inner
+                sorted[1].IsInner = false; // Further = Outer
                 sortedIn.AddRange(sorted);
             }
         }
@@ -116,10 +118,11 @@ public class MaxiRoadIntersectionConnector : MonoBehaviour
         List<LaneNode> sortedOut = new List<LaneNode>();
         foreach(var group in outGroups) 
         {
-            var sorted = group.OrderBy(l => Vector3.Dot(l.Node.position, Vector3.Cross(l.Forward, Vector3.up))).ToList();
+            var sorted = group.OrderBy(l => Vector3.Distance(l.Node.position, l.Anchor.transform.position)).ToList();
             if(sorted.Count >= 2) 
             {
-                sorted[0].IsInner = false; sorted[1].IsInner = true;
+                sorted[0].IsInner = true;
+                sorted[1].IsInner = false;
                 sortedOut.AddRange(sorted);
             }
         }
@@ -161,21 +164,23 @@ public class MaxiRoadIntersectionConnector : MonoBehaviour
         FCGWaypointsContainer pathContainer = pathObj.AddComponent<FCGWaypointsContainer>();
         pathContainer.ResetWay();
         
-        // FCG AI CRITICAL FIX: Ensure intersections are strictly one-way
         pathContainer.oneway = true;
         pathContainer.doubleLine = false;
         pathContainer.width = 0.5f;
 
         Vector3 p0 = startPos;
         Vector3 p3 = endPos;
-        float controlLength = Mathf.Clamp(distance * 0.4f, 3f, 15f); 
+        
+        // FIX: Raised the minimum clamp value from 3f to 8f. 
+        // This forces short inner turns to push their control points further into the intersection,
+        // creating a safe, sweeping arc that easily clears the road boundaries.
+        float controlLength = Mathf.Clamp(distance * 0.55f, 8f, 25f); 
         
         Vector3 p1 = startPos + startDir * controlLength;
-        // THE BEZIER FIX: Subtract the endDir because it points away from the curve
         Vector3 p2 = endPos - endDir * controlLength; 
 
-        // Dynamically scale node count based on turn distance
-        int nodeCount = Mathf.Clamp(Mathf.RoundToInt(distance / 3f), 4, 12);
+        // Kept the high-density rails for flawless AI steering precision
+        int nodeCount = Mathf.Clamp(Mathf.RoundToInt(distance / 1.5f), 8, 30);
         
         for (int i = 0; i <= nodeCount; i++)
         {
@@ -202,7 +207,6 @@ public class MaxiRoadIntersectionConnector : MonoBehaviour
         
         pathContainer.GetWaypoints();
     }
-
 
     private void ForceCustomHandshake()
     {

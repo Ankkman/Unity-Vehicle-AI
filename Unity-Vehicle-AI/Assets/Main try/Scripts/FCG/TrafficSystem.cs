@@ -174,7 +174,7 @@ namespace FCG
 
         }
 
-public void LoadCars(int right_Hand)
+        public void LoadCars(int right_Hand)
         {
             if (maxVehiclesWithPlayer == 0)
             {
@@ -217,17 +217,22 @@ public void LoadCars(int right_Hand)
 
             for (int i = 0; i < n; i++)
             {
+
+                // NEW: Ban cars from spawning inside intersections!
+                if (ts[i].name.Contains("Connection_Path")) continue;
+
                 if (!ts[i].bloked && ts[i].waypoints.Count > 1)
                 {
                     for (int nSide = 0; nSide <= 1; nSide++)
                     {
                         if ((!ts[i].oneway || ts[i].doubleLine) || (nSide == 1 && trafficLightHand == 0) || (nSide == 0 && trafficLightHand != 0))
                         {
-                            // NEW ACCUMULATOR LOGIC: Decouples car spawning from procedural node density
-                            float accumulatedDistance = 0f;
                             
                             // Adjust this value to control traffic density (higher number = fewer cars)
                             float safeCarSpacing = 30f; 
+
+                            // FIX: Add a random starting offset so lanes don't spawn side-by-side
+                            float accumulatedDistance = Random.Range(0f, safeCarSpacing);
 
                             for (int node = 0; node < ts[i].waypoints.Count - 1; node++)
                             {
