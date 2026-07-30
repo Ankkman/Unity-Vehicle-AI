@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0aff2b93b17a24c409348ed924078317, type: 3}
+  m_Name: MyCityPlanner
+  m_EditorClassIdentifier: Assembly-CSharp::RoadPlannerData
+  BackgroundImage: {fileID: 0}
+  Segments:
+  - StartPoint: {x: 92, y: 192}
+    EndPoint: {x: 93, y: 324}
+  - StartPoint: {x: 93, y: 322}
+    EndPoint: {x: 218, y: 323}
+  - StartPoint: {x: 217, y: 320}
+    EndPoint: {x: 216, y: 189}
+  - StartPoint: {x: 218, y: 190}
+    EndPoint: {x: 88, y: 193}
+  Nodes:
+  - Position: {x: 92.006874, y: 192.90753}
+    NeighborCount: 1
+    ConnectedNodeIndices: 01000000
+    Rotation: {x: 0, y: 0, z: 0, w: 1}
+  - Position: {x: 216.00798, y: 190.04597}
+    NeighborCount: 1
+    ConnectedNodeIndices: 00000000
+    Rotation: {x: 0, y: 0, z: 0, w: 1}
+  - Position: {x: 213.68143, y: -896.40137}
+    NeighborCount: 0
+    ConnectedNodeIndices: 
+    Rotation: {x: 0, y: 0, z: 0, w: 0}
+  - Position: {x: 198.4353, y: -896.40137}
+    NeighborCount: 0
+    ConnectedNodeIndices: 
+    Rotation: {x: 0, y: 0, z: 0, w: 0}
